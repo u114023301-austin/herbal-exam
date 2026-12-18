@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f4ed">
   <title>藥材跑考｜本草辨識</title>
-  <link rel="stylesheet" href="styles.css?v=2026121804">
-  <script type="module" src="app.js?v=2026121805"></script>
+  <link rel="stylesheet" href="styles.css?v=2026121807">
+  <script type="module" src="app.js?v=2026121808"></script>
 </head>
 <body>
   <div class="page-shell">
@@ -86,6 +86,10 @@
         </div>
         <p class="records-description">這裡會保存你答錯或標記有疑問的題目，資料只儲存在此瀏覽器。</p>
         <p id="record-storage-error" class="inline-error record-storage-error" role="alert" hidden></p>
+        <div class="records-actions">
+          <button id="start-records-quiz-button" class="button button-primary" type="button" disabled>錯題隨機抽考</button>
+          <span>可自訂題數，或選擇全部錯題；抽題隨機且不重複。</span>
+        </div>
         <p id="records-empty" class="records-empty">目前還沒有錯題記錄。測驗答錯或點選題目旁的標記後，題目會自動加入。</p>
         <div id="records-list" class="review-list records-list"></div>
         <button id="records-home-button" class="button button-secondary" type="button">返回首頁</button>
@@ -178,8 +182,8 @@
         <div class="intermission-mark result-mark" aria-hidden="true">✳</div>
         <p class="eyebrow"><span class="eyebrow-line"></span> TEST COMPLETE</p>
         <h1>跑考完成</h1>
-        <p class="intermission-copy">百題辨識已完成，看看這次的成果。</p>
-        <div class="final-score"><strong id="final-score">0</strong><span>/ 100 分</span></div>
+        <p id="result-description" class="intermission-copy">測驗已完成，看看這次的成果。</p>
+        <div class="final-score"><strong id="final-score">0</strong><span>/ <span id="final-score-total">100</span> 分</span></div>
         <div class="result-details"><span>答對 <strong id="final-correct">0</strong> 題</span><span id="final-rounds">完成 20 回合</span></div>
         <section class="review-section" aria-labelledby="review-title">
           <div class="review-heading">
@@ -192,6 +196,24 @@
         <button id="restart-button" class="button button-primary" type="button">再考一次 <span aria-hidden="true">↻</span></button>
       </section>
     </main>
+    <dialog id="records-quiz-dialog" class="records-quiz-dialog" aria-labelledby="records-quiz-dialog-title">
+      <form id="records-quiz-form" class="records-quiz-form" novalidate>
+        <p class="eyebrow"><span class="eyebrow-line"></span> HERBAL REVIEW QUIZ</p>
+        <h2 id="records-quiz-dialog-title">錯題隨機抽考</h2>
+        <p id="records-quiz-available" class="records-quiz-available"></p>
+        <label for="records-quiz-count">抽考題數</label>
+        <input id="records-quiz-count" class="records-quiz-count" type="number" min="1" step="1" inputmode="numeric" aria-describedby="records-quiz-available records-quiz-error">
+        <p id="records-quiz-error" class="inline-error records-quiz-error" role="alert" hidden></p>
+        <label class="records-quiz-all">
+          <input id="records-quiz-all" type="checkbox">
+          全部錯題都考
+        </label>
+        <div class="records-quiz-dialog-actions">
+          <button id="records-quiz-cancel-button" class="button button-secondary" type="button">取消</button>
+          <button class="button button-primary" type="submit">開始抽考</button>
+        </div>
+      </form>
+    </dialog>
   </div>
 </body>
 </html>

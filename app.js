@@ -4,6 +4,7 @@ import "./questions.js";
   "use strict";
 
   const TOTAL_QUESTIONS = 100;
+  const DEFAULT_REVIEW_QUIZ_QUESTION_COUNT = 10;
   const QUESTIONS_PER_ROUND = 5;
   const ROUND_SECONDS = 75;
   const REVIEW_STORAGE_KEY = "herbalExamReviewRecordsV1";
@@ -61,10 +62,20 @@ import "./questions.js";
     breakTotalScore: document.querySelector("#break-total-score"),
     continueButton: document.querySelector("#continue-button"),
     finalScore: document.querySelector("#final-score"),
+    finalScoreTotal: document.querySelector("#final-score-total"),
     finalCorrect: document.querySelector("#final-correct"),
     finalRounds: document.querySelector("#final-rounds"),
+    resultDescription: document.querySelector("#result-description"),
     restartButton: document.querySelector("#restart-button"),
     openRecordsButton: document.querySelector("#open-records-button"),
+    startRecordsQuizButton: document.querySelector("#start-records-quiz-button"),
+    recordsQuizDialog: document.querySelector("#records-quiz-dialog"),
+    recordsQuizForm: document.querySelector("#records-quiz-form"),
+    recordsQuizAvailable: document.querySelector("#records-quiz-available"),
+    recordsQuizCount: document.querySelector("#records-quiz-count"),
+    recordsQuizAll: document.querySelector("#records-quiz-all"),
+    recordsQuizError: document.querySelector("#records-quiz-error"),
+    recordsQuizCancelButton: document.querySelector("#records-quiz-cancel-button"),
     recordsHomeButton: document.querySelector("#records-home-button"),
     recordsCount: document.querySelector("#records-count"),
     recordsEmpty: document.querySelector("#records-empty"),
@@ -89,6 +100,8 @@ import "./questions.js";
   let roundSubmitted = false;
   let reviewItems = [];
   let selectedExam = "midterm";
+  let quizMode = "exam";
+  let reviewQuizSelection = { all: false, count: 0 };
   let totalQuestions = 0;
   let examQuestions = [];
   let recordStorageError = "";
@@ -164,11 +177,18 @@ import "./questions.js";
   function updateRecordSummary() {
     const count = Object.keys(reviewRecords).length;
     elements.openRecordsButton.textContent = `錯題記錄（${count}）`;
+    elements.startRecordsQuizButton.disabled = count === 0;
     elements.recordsCount.textContent = `${count} 題`;
     [elements.homeRecordStorageError, elements.recordStorageError].forEach((message) => {
       message.textContent = recordStorageError;
       message.hidden = !recordStorageError;
     });
+  }
+
+  function getSavedReviewQuestions() {
+    return Object.keys(reviewRecords)
+      .map((id) => gallery.find((question) => question.id === id))
+      .filter(Boolean);
   }
 
   function setQuestionFlag(question, flagged) {
@@ -475,9 +495,44 @@ import "./questions.js";
       return;
     }
     questions = shuffle(examQuestions).slice(0, totalQuestions);
+    quizMode = "exam";
     elements.sessionSummary.textContent = selectedExam === "midterm"
       ? `期中 ${totalQuestions} 題・${Math.ceil(totalQuestions / QUESTIONS_PER_ROUND)} 回合・滿分 ${totalQuestions}`
       : `期末 ${totalQuestions} 題・${Math.ceil(totalQuestions / QUESTIONS_PER_ROUND)} 回合・滿分 ${totalQuestions}`;
+    resetQuizProgress();
+  }
+
+  function openRecordsQuizDialog() {
+    const savedQuestions = getSavedReviewQuestions();
+    if (savedQuestions.length === 0) return;
+
+    elements.recordsQuizAvailable.textContent = `錯題本目前有 ${savedQuestions.length} 題。`;
+    elements.recordsQuizCount.max = String(savedQuestions.length);
+    elements.recordsQuizCount.value = String(Math.min(DEFAULT_REVIEW_QUIZ_QUESTION_COUNT, savedQuestions.length));
+    elements.recordsQuizCount.disabled = false;
+    elements.recordsQuizCount.removeAttribute("aria-invalid");
+    elements.recordsQuizAll.checked = false;
+    elements.recordsQuizError.hidden = true;
+    elements.recordsQuizDialog.showModal();
+    elements.recordsQuizCount.focus();
+  }
+
+  function startRecordsQuiz(questionCount, allQuestions = false) {
+    const savedQuestions = getSavedReviewQuestions();
+    if (savedQuestions.length === 0) return;
+
+    const selectedCount = allQuestions
+      ? savedQuestions.length
+      : Math.min(questionCount, savedQuestions.length);
+    reviewQuizSelection = { all: allQuestions, count: selectedCount };
+    questions = shuffle(savedQuestions).slice(0, selectedCount);
+    totalQuestions = questions.length;
+    quizMode = "records";
+    elements.sessionSummary.textContent = `錯題隨機抽考 ${totalQuestions} 題・${Math.ceil(totalQuestions / QUESTIONS_PER_ROUND)} 回合`;
+    resetQuizProgress();
+  }
+
+  function resetQuizProgress() {
     roundStartIndex = 0;
     score = 0;
     correctCount = 0;
@@ -562,8 +617,12 @@ import "./questions.js";
   function finishGame() {
     stopTimer();
     elements.finalScore.textContent = String(score);
+    elements.finalScoreTotal.textContent = String(totalQuestions);
     elements.finalCorrect.textContent = String(correctCount);
     elements.finalRounds.textContent = `完成 ${Math.ceil(totalQuestions / QUESTIONS_PER_ROUND)} 回合`;
+    elements.resultDescription.textContent = quizMode === "records"
+      ? `錯題隨機抽考 ${totalQuestions} 題已完成，看看這次的成果。`
+      : `${totalQuestions} 題辨識已完成，看看這次的成果。`;
     renderReviewList();
     showScreen(elements.result);
   }
@@ -609,6 +668,37 @@ import "./questions.js";
     renderRecordsList();
     showScreen(elements.records);
   });
+  elements.startRecordsQuizButton.addEventListener("click", openRecordsQuizDialog);
+  elements.recordsQuizAll.addEventListener("change", () => {
+    elements.recordsQuizCount.disabled = elements.recordsQuizAll.checked;
+    elements.recordsQuizError.hidden = true;
+  });
+  elements.recordsQuizCount.addEventListener("input", () => {
+    elements.recordsQuizCount.removeAttribute("aria-invalid");
+    elements.recordsQuizError.hidden = true;
+  });
+  elements.recordsQuizCancelButton.addEventListener("click", () => elements.recordsQuizDialog.close());
+  elements.recordsQuizForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const savedQuestionCount = getSavedReviewQuestions().length;
+    const requestedCount = Number(elements.recordsQuizCount.value);
+    const allQuestions = elements.recordsQuizAll.checked;
+    if (savedQuestionCount === 0) {
+      elements.recordsQuizError.textContent = "目前沒有可抽考的錯題記錄。";
+      elements.recordsQuizError.hidden = false;
+      return;
+    }
+    if (!allQuestions && (!Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > savedQuestionCount)) {
+      elements.recordsQuizError.textContent = `請輸入 1 至 ${savedQuestionCount} 之間的整數，或選擇全部錯題。`;
+      elements.recordsQuizError.hidden = false;
+      elements.recordsQuizCount.setAttribute("aria-invalid", "true");
+      elements.recordsQuizCount.focus();
+      return;
+    }
+    elements.recordsQuizError.hidden = true;
+    elements.recordsQuizDialog.close();
+    startRecordsQuiz(requestedCount, allQuestions);
+  });
   elements.recordsHomeButton.addEventListener("click", () => showScreen(elements.home));
   elements.answerForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -645,5 +735,11 @@ import "./questions.js";
   elements.nextButton.addEventListener("click", advanceRound);
   elements.continueButton.addEventListener("click", beginRound);
   elements.quitButton.addEventListener("click", quitGame);
-  elements.restartButton.addEventListener("click", startGame);
+  elements.restartButton.addEventListener("click", () => {
+    if (quizMode === "records") {
+      startRecordsQuiz(reviewQuizSelection.count, reviewQuizSelection.all);
+    } else {
+      startGame();
+    }
+  });
 })();
