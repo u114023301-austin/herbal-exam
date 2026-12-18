@@ -392,6 +392,13 @@ import "./questions.js";
         if (input.value.trim()) skippedQuestionOffsets.delete(offset);
         updateQuestionNavigation();
       });
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || event.isComposing) return;
+        event.preventDefault();
+        if (offset < elements.roundQuestions.children.length - 1) {
+          setCurrentQuestion(offset + 1);
+        }
+      });
       const flag = document.createElement("button");
       flag.type = "button";
       flag.className = "question-flag";
