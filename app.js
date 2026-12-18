@@ -709,6 +709,12 @@ import "./questions.js";
   elements.recordsHomeButton.addEventListener("click", () => showScreen(elements.home));
   elements.answerForm.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (event.submitter === null) {
+      if (currentQuestionOffset < elements.roundQuestions.children.length - 1) {
+        setCurrentQuestion(currentQuestionOffset + 1);
+      }
+      return;
+    }
     if (Date.now() >= roundDeadline) {
       submitRound(true);
       return;
