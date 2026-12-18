@@ -1,9 +1,12 @@
+import "./questions.js";
+
 (() => {
   "use strict";
 
   const TOTAL_QUESTIONS = 100;
   const QUESTIONS_PER_ROUND = 5;
   const ROUND_SECONDS = 75;
+  const REVIEW_STORAGE_KEY = "herbalExamReviewRecordsV1";
   const MIDTERM_IDS = new Set([
     "003", "004", "005", "006", "019", "025", "030", "031", "034", "041", "046", "053", "054", "058", "059", "076", "077",
     "007", "008", "009", "012", "018", "021", "032", "033", "045", "060", "065", "069", "070", "075", "082", "106", "108",
@@ -21,6 +24,7 @@
 
   const elements = {
     home: document.querySelector("#home-screen"),
+    records: document.querySelector("#records-screen"),
     quiz: document.querySelector("#quiz-screen"),
     break: document.querySelector("#break-screen"),
     result: document.querySelector("#result-screen"),
@@ -30,6 +34,10 @@
     roundQuestion: document.querySelector("#round-question"),
     roundLabel: document.querySelector("#round-label"),
     roundQuestions: document.querySelector("#round-questions"),
+    questionNavList: document.querySelector("#question-nav-list"),
+    previousQuestionButton: document.querySelector("#previous-question-button"),
+    skipQuestionButton: document.querySelector("#skip-question-button"),
+    nextQuestionButton: document.querySelector("#next-question-button"),
     answerForm: document.querySelector("#answer-form"),
     submitButton: document.querySelector("#submit-button"),
     answerHint: document.querySelector("#answer-hint"),
@@ -56,6 +64,13 @@
     finalCorrect: document.querySelector("#final-correct"),
     finalRounds: document.querySelector("#final-rounds"),
     restartButton: document.querySelector("#restart-button"),
+    openRecordsButton: document.querySelector("#open-records-button"),
+    recordsHomeButton: document.querySelector("#records-home-button"),
+    recordsCount: document.querySelector("#records-count"),
+    recordsEmpty: document.querySelector("#records-empty"),
+    recordsList: document.querySelector("#records-list"),
+    homeRecordStorageError: document.querySelector("#home-record-storage-error"),
+    recordStorageError: document.querySelector("#record-storage-error"),
     reviewCount: document.querySelector("#review-count"),
     reviewEmpty: document.querySelector("#review-empty"),
     reviewList: document.querySelector("#review-list"),
@@ -67,6 +82,8 @@
   let score = 0;
   let correctCount = 0;
   let roundCorrect = 0;
+  let currentQuestionOffset = 0;
+  let skippedQuestionOffsets = new Set();
   let roundDeadline = 0;
   let timerId = null;
   let roundSubmitted = false;
@@ -74,13 +91,160 @@
   let selectedExam = "midterm";
   let totalQuestions = 0;
   let examQuestions = [];
+  let recordStorageError = "";
+  let reviewRecords = loadReviewRecords();
+
+  function updateVisualViewportHeight() {
+    const height = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    document.documentElement.style.setProperty("--visual-viewport-height", `${height}px`);
+    if (document.body.classList.contains("is-answering")) {
+      window.requestAnimationFrame(() => {
+        const questionCard = elements.quiz.querySelector(".question-card");
+        if (questionCard) questionCard.scrollIntoView({ block: "start" });
+      });
+    }
+  }
+
+  updateVisualViewportHeight();
+  window.addEventListener("resize", updateVisualViewportHeight);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", updateVisualViewportHeight);
+  }
 
   elements.galleryCount.textContent = String(gallery.length);
+  updateRecordSummary();
 
   function showScreen(screen) {
-    [elements.home, elements.quiz, elements.break, elements.result].forEach((item) => {
+    [elements.home, elements.records, elements.quiz, elements.break, elements.result].forEach((item) => {
       item.hidden = item !== screen;
     });
+    document.body.classList.toggle("is-quiz", screen === elements.quiz);
+    document.body.classList.remove("is-answering");
+  }
+
+  function loadReviewRecords() {
+    try {
+      const saved = window.localStorage.getItem(REVIEW_STORAGE_KEY);
+      if (!saved) return {};
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new TypeError("錯題記錄格式不正確");
+      }
+      return Object.fromEntries(
+        Object.entries(parsed)
+          .filter(([id, record]) => gallery.some((question) => question.id === id)
+            && record && typeof record === "object")
+          .map(([id, record]) => [id, {
+            incorrectCount: Number.isInteger(record.incorrectCount) && record.incorrectCount > 0
+              ? record.incorrectCount
+              : 0,
+            flagged: record.flagged === true,
+            lastAnswer: typeof record.lastAnswer === "string" ? record.lastAnswer : "",
+          }])
+          .filter(([, record]) => record.incorrectCount > 0 || record.flagged),
+      );
+    } catch (error) {
+      recordStorageError = "無法讀取錯題記錄，請確認瀏覽器儲存設定。";
+      console.error("讀取錯題記錄失敗：", error);
+      return {};
+    }
+  }
+
+  function saveReviewRecords() {
+    try {
+      window.localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(reviewRecords));
+      recordStorageError = "";
+    } catch (error) {
+      recordStorageError = "錯題記錄無法儲存，請確認瀏覽器儲存空間或隱私設定。";
+      console.error("儲存錯題記錄失敗：", error);
+    }
+    updateRecordSummary();
+  }
+
+  function updateRecordSummary() {
+    const count = Object.keys(reviewRecords).length;
+    elements.openRecordsButton.textContent = `錯題記錄（${count}）`;
+    elements.recordsCount.textContent = `${count} 題`;
+    [elements.homeRecordStorageError, elements.recordStorageError].forEach((message) => {
+      message.textContent = recordStorageError;
+      message.hidden = !recordStorageError;
+    });
+  }
+
+  function setQuestionFlag(question, flagged) {
+    const existing = reviewRecords[question.id] || {
+      incorrectCount: 0,
+      flagged: false,
+      lastAnswer: "",
+    };
+    existing.flagged = flagged;
+    if (existing.incorrectCount === 0 && !flagged) {
+      delete reviewRecords[question.id];
+    } else {
+      reviewRecords[question.id] = existing;
+    }
+    saveReviewRecords();
+  }
+
+  function recordIncorrectAnswer(question, answer) {
+    const existing = reviewRecords[question.id] || {
+      incorrectCount: 0,
+      flagged: false,
+      lastAnswer: "",
+    };
+    existing.incorrectCount += 1;
+    existing.lastAnswer = answer;
+    reviewRecords[question.id] = existing;
+    saveReviewRecords();
+  }
+
+  function renderRecordsList() {
+    const records = Object.entries(reviewRecords)
+      .map(([id, record]) => ({
+        question: gallery.find((item) => item.id === id),
+        record,
+      }))
+      .filter(({ question }) => Boolean(question))
+      .sort((left, right) => left.question.id.localeCompare(right.question.id));
+    elements.recordsList.replaceChildren();
+    elements.recordsEmpty.hidden = records.length !== 0;
+    records.forEach(({ question, record }) => {
+      const item = document.createElement("article");
+      item.className = "review-item record-item";
+      const image = document.createElement("img");
+      image.src = question.image;
+      image.alt = `第 ${question.id} 題藥材圖片`;
+      const body = document.createElement("div");
+      body.className = "review-copy";
+      const title = document.createElement("strong");
+      title.textContent = `第 ${question.id} 題`;
+      const status = document.createElement("span");
+      const labels = [];
+      if (record.incorrectCount > 0) labels.push(`答錯 ${record.incorrectCount} 次`);
+      if (record.flagged) labels.push("已標記有疑問");
+      status.textContent = labels.join("・");
+      const answer = document.createElement("span");
+      answer.textContent = `正確答案：${question.answer}`;
+      body.append(title, status, answer);
+      if (record.incorrectCount > 0) {
+        const lastAnswer = document.createElement("span");
+        lastAnswer.textContent = `最近錯誤答案：${record.lastAnswer || "未作答"}`;
+        body.append(lastAnswer);
+      }
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.className = "record-remove-button";
+      removeButton.textContent = "移除此題記錄";
+      removeButton.setAttribute("aria-label", `移除第 ${question.id} 題錯題記錄`);
+      removeButton.addEventListener("click", () => {
+        delete reviewRecords[question.id];
+        saveReviewRecords();
+        renderRecordsList();
+      });
+      item.append(image, body, removeButton);
+      elements.recordsList.append(item);
+    });
+    updateRecordSummary();
   }
 
   function shuffle(items) {
@@ -151,22 +315,27 @@
   function renderRound() {
     const roundQuestions = questions.slice(roundStartIndex, roundStartIndex + QUESTIONS_PER_ROUND);
     roundSubmitted = false;
+    currentQuestionOffset = 0;
+    skippedQuestionOffsets = new Set();
     elements.roundQuestions.replaceChildren();
+    elements.questionNavList.replaceChildren();
     const roundEnd = Math.min(roundStartIndex + QUESTIONS_PER_ROUND, totalQuestions);
     elements.questionNumber.textContent = `QUESTIONS ${String(roundStartIndex + 1).padStart(2, "0")}–${String(roundEnd).padStart(2, "0")} / ${totalQuestions}`;
-    elements.roundQuestion.textContent = "本回合 5 題";
+    elements.roundQuestion.textContent = `本回合 ${roundQuestions.length} 題`;
     elements.roundLabel.textContent = `第 ${currentRoundNumber()} 回合`;
     elements.submitButton.hidden = false;
     elements.submitButton.disabled = false;
     elements.nextButton.hidden = true;
     elements.feedback.hidden = true;
     elements.feedback.textContent = "";
-    elements.answerHint.textContent = "每張圖片對應一個答案格";
+    elements.answerHint.textContent = "可留白；未作答將計為錯題並記錄";
+    elements.skipQuestionButton.disabled = false;
 
     roundQuestions.forEach((question, offset) => {
       const card = document.createElement("article");
       card.className = "round-question-card";
       card.dataset.index = String(offset);
+      card.hidden = offset !== 0;
       const number = document.createElement("span");
       number.className = "round-question-number";
       number.textContent = `QUESTION ${String(roundStartIndex + offset + 1).padStart(2, "0")}`;
@@ -186,18 +355,42 @@
       input.type = "text";
       input.autocomplete = "off";
       input.placeholder = "輸入藥材名稱";
-      input.required = true;
       input.dataset.offset = String(offset);
+      input.addEventListener("focus", () => {
+        document.body.classList.add("is-answering");
+        updateVisualViewportHeight();
+        window.setTimeout(() => {
+          if (!document.body.classList.contains("is-answering")) return;
+          const questionCard = elements.quiz.querySelector(".question-card");
+          if (questionCard) questionCard.scrollIntoView({ block: "start" });
+        }, 100);
+      });
+      input.addEventListener("blur", () => {
+        document.body.classList.remove("is-answering");
+      });
+      input.addEventListener("input", () => {
+        if (input.value.trim()) skippedQuestionOffsets.delete(offset);
+        updateQuestionNavigation();
+      });
       const flag = document.createElement("button");
       flag.type = "button";
       flag.className = "question-flag";
-      flag.setAttribute("aria-label", `標記第 ${roundStartIndex + offset + 1} 題有疑問`);
-      flag.setAttribute("aria-pressed", "false");
+      const savedFlag = Boolean(reviewRecords[question.id] && reviewRecords[question.id].flagged);
+      flag.setAttribute("aria-pressed", String(savedFlag));
+      flag.setAttribute("aria-label", savedFlag
+        ? `取消標記第 ${roundStartIndex + offset + 1} 題有疑問`
+        : `標記第 ${roundStartIndex + offset + 1} 題有疑問`);
+      flag.classList.toggle("is-marked", savedFlag);
       flag.textContent = "▲";
       flag.addEventListener("click", () => {
         const marked = flag.getAttribute("aria-pressed") !== "true";
         flag.setAttribute("aria-pressed", String(marked));
+        flag.setAttribute("aria-label", marked
+          ? `取消標記第 ${roundStartIndex + offset + 1} 題有疑問`
+          : `標記第 ${roundStartIndex + offset + 1} 題有疑問`);
         flag.classList.toggle("is-marked", marked);
+        setQuestionFlag(question, marked);
+        updateQuestionNavigation();
       });
       const answerLine = document.createElement("div");
       answerLine.className = "answer-line";
@@ -207,10 +400,61 @@
       answerReveal.hidden = true;
       card.append(number, frame, label, answerLine, answerReveal);
       elements.roundQuestions.append(card);
+
+      const navButton = document.createElement("button");
+      navButton.type = "button";
+      navButton.className = "question-nav-button";
+      navButton.dataset.offset = String(offset);
+      navButton.setAttribute("aria-label", `前往第 ${offset + 1} 題`);
+      const navNumber = document.createElement("span");
+      navNumber.className = "question-nav-number";
+      navNumber.textContent = String(offset + 1);
+      const navStatus = document.createElement("span");
+      navStatus.className = "question-nav-status";
+      navButton.append(navNumber, navStatus);
+      navButton.addEventListener("click", () => setCurrentQuestion(offset));
+      elements.questionNavList.append(navButton);
     });
 
     updateScore();
-    elements.roundQuestions.querySelector("input").focus();
+    updateQuestionNavigation();
+    if (!window.matchMedia("(max-width: 760px)").matches) {
+      elements.roundQuestions.querySelector("input").focus();
+    }
+  }
+
+  function setCurrentQuestion(offset) {
+    const cards = [...elements.roundQuestions.children];
+    if (offset < 0 || offset >= cards.length) return;
+    currentQuestionOffset = offset;
+    cards.forEach((card, index) => {
+      card.hidden = index !== offset;
+    });
+    updateQuestionNavigation();
+    if (!roundSubmitted) {
+      cards[offset].querySelector("input").focus();
+    }
+  }
+
+  function updateQuestionNavigation() {
+    const cards = [...elements.roundQuestions.children];
+    [...elements.questionNavList.children].forEach((button, offset) => {
+      const input = cards[offset].querySelector("input");
+      const flagged = cards[offset].querySelector(".question-flag").getAttribute("aria-pressed") === "true";
+      const answered = Boolean(input.value.trim());
+      const skipped = skippedQuestionOffsets.has(offset);
+      const status = button.querySelector(".question-nav-status");
+      const current = offset === currentQuestionOffset;
+      button.classList.toggle("is-current", offset === currentQuestionOffset);
+      button.classList.toggle("is-answered", answered && !flagged);
+      button.classList.toggle("is-flagged", flagged);
+      button.classList.toggle("is-unanswered", !answered && !flagged);
+      button.setAttribute("aria-current", current ? "step" : "false");
+      status.textContent = flagged ? "?" : answered ? "✓" : skipped ? "↷" : "—";
+      button.setAttribute("aria-label", `第 ${offset + 1} 題${current ? "，目前題目" : ""}，${flagged ? "有疑問" : answered ? "已作答" : skipped ? "已跳過，未作答" : "未作答"}`);
+    });
+    elements.previousQuestionButton.disabled = currentQuestionOffset === 0;
+    elements.nextQuestionButton.disabled = currentQuestionOffset === cards.length - 1;
   }
 
   function beginRound() {
@@ -268,13 +512,15 @@
       answerReveal.replaceChildren(result, userAnswer, correctAnswer);
       answerReveal.hidden = false;
       const flagged = card.querySelector(".question-flag").getAttribute("aria-pressed") === "true";
+      if (!correct) recordIncorrectAnswer(roundQuestions[offset], input.value.trim() || "未作答");
       if (!correct || flagged) {
         reviewItems.push({
           question: roundQuestions[offset],
-          userAnswer: input.value.trim() || "未作答",
+          userAnswer: input.value.trim() || (skippedQuestionOffsets.has(offset) ? "未作答（已跳過）" : "未作答"),
           flagged,
         });
       }
+      card.querySelector(".question-flag").disabled = true;
       if (correct) {
         roundCorrect += 1;
         score += 1;
@@ -288,6 +534,8 @@
       ? `時間到，本回合依答案判定，答對 ${roundCorrect} 題，得分 ${roundCorrect} 分。`
       : `本回合答對 ${roundCorrect} 題，得分 ${roundCorrect} 分。`;
     elements.feedback.hidden = false;
+    elements.skipQuestionButton.disabled = true;
+    updateQuestionNavigation();
     updateScore();
     elements.nextButton.focus();
   }
@@ -357,13 +605,42 @@
       startGame();
     });
   });
+  elements.openRecordsButton.addEventListener("click", () => {
+    renderRecordsList();
+    showScreen(elements.records);
+  });
+  elements.recordsHomeButton.addEventListener("click", () => showScreen(elements.home));
   elements.answerForm.addEventListener("submit", (event) => {
     event.preventDefault();
     if (Date.now() >= roundDeadline) {
       submitRound(true);
       return;
     }
+    const unansweredCount = [...elements.roundQuestions.querySelectorAll("input")]
+      .filter((input) => !input.value.trim()).length;
+    if (unansweredCount > 0 && !window.confirm(`本回合還有 ${unansweredCount} 題未作答，仍要交卷嗎？未作答會計為錯題並加入錯題本。`)) {
+      const firstUnanswered = [...elements.roundQuestions.querySelectorAll("input")]
+        .findIndex((input) => !input.value.trim());
+      setCurrentQuestion(firstUnanswered);
+      return;
+    }
     submitRound(false);
+  });
+  elements.previousQuestionButton.addEventListener("click", () => {
+    setCurrentQuestion(currentQuestionOffset - 1);
+  });
+  elements.skipQuestionButton.addEventListener("click", () => {
+    const input = elements.roundQuestions.children[currentQuestionOffset].querySelector("input");
+    if (input.value.trim() && !window.confirm("跳過此題會清除目前答案，確定繼續嗎？")) return;
+    input.value = "";
+    skippedQuestionOffsets.add(currentQuestionOffset);
+    updateQuestionNavigation();
+    if (currentQuestionOffset < elements.roundQuestions.children.length - 1) {
+      setCurrentQuestion(currentQuestionOffset + 1);
+    }
+  });
+  elements.nextQuestionButton.addEventListener("click", () => {
+    setCurrentQuestion(currentQuestionOffset + 1);
   });
   elements.nextButton.addEventListener("click", advanceRound);
   elements.continueButton.addEventListener("click", beginRound);

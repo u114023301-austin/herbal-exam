@@ -5,9 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f4ed">
   <title>藥材跑考｜本草辨識</title>
-  <link rel="stylesheet" href="styles.css?v=2026112017">
-  <script src="questions.js?v=2026112501" defer></script>
-  <script src="app.js?v=2026112017" defer></script>
+  <link rel="stylesheet" href="styles.css?v=2026121804">
+  <script type="module" src="app.js?v=2026121805"></script>
 </head>
 <body>
   <div class="page-shell">
@@ -36,6 +35,11 @@
               <strong>期末範圍</strong><span>全部藥材・隨機 100 題</span>
             </button>
           </div>
+          <div class="home-records-row">
+            <button id="open-records-button" class="button button-secondary records-home-button" type="button">錯題記錄（0）</button>
+            <span>自動保存答錯及標記有疑問的題目</span>
+          </div>
+          <p id="home-record-storage-error" class="inline-error record-storage-error" role="alert" hidden></p>
           <p id="start-error" class="inline-error" role="alert" hidden></p>
         </div>
 
@@ -72,6 +76,21 @@
         </footer>
       </section>
 
+      <section id="records-screen" class="screen records-screen" hidden>
+        <div class="records-heading">
+          <div>
+            <p class="eyebrow"><span class="eyebrow-line"></span> HERBAL REVIEW BOOK</p>
+            <h1>錯題記錄</h1>
+          </div>
+          <span id="records-count" class="records-count">0 題</span>
+        </div>
+        <p class="records-description">這裡會保存你答錯或標記有疑問的題目，資料只儲存在此瀏覽器。</p>
+        <p id="record-storage-error" class="inline-error record-storage-error" role="alert" hidden></p>
+        <p id="records-empty" class="records-empty">目前還沒有錯題記錄。測驗答錯或點選題目旁的標記後，題目會自動加入。</p>
+        <div id="records-list" class="review-list records-list"></div>
+        <button id="records-home-button" class="button button-secondary" type="button">返回首頁</button>
+      </section>
+
       <section id="quiz-screen" class="screen quiz-screen" hidden>
         <div class="quiz-heading">
           <div>
@@ -87,13 +106,27 @@
               <span id="question-number">QUESTIONS 01–05 / 100</span>
               <span id="round-question">本回合 5 題</span>
             </div>
+            <nav class="question-navigation" aria-label="本回合題目導覽">
+              <div id="question-nav-list" class="question-nav-list"></div>
+              <div class="question-nav-legend" aria-label="作答狀態說明">
+                <span><i class="legend-answered">✓</i>已作答</span>
+                <span><i class="legend-flagged">?</i>有疑問</span>
+                <span><i class="legend-unanswered">—</i>未作答</span>
+                <span><i class="legend-current">●</i>目前題目</span>
+              </div>
+            </nav>
             <form id="answer-form" class="answer-form">
               <div id="round-questions" class="round-questions" aria-label="本回合五題"></div>
+              <div class="question-navigation-controls">
+                <button id="previous-question-button" class="button button-secondary" type="button">← 上一題</button>
+                <button id="skip-question-button" class="skip-question-button" type="button">不知道／跳過此題</button>
+                <button id="next-question-button" class="button button-secondary" type="button">下一題 →</button>
+              </div>
               <div class="round-submit-row">
-                <button id="submit-button" class="button button-primary answer-submit" type="submit">送出本回合答案 <span aria-hidden="true">↗</span></button>
+                <button id="submit-button" class="button button-primary answer-submit" type="submit">交卷並查看成績 <span aria-hidden="true">↗</span></button>
               </div>
               <div class="answer-meta">
-                <span id="answer-hint">每張圖片對應一個答案格</span>
+                <span id="answer-hint">可留白；未作答將計為錯題並記錄</span>
                 <span id="score-label">得分 0</span>
               </div>
               <div id="feedback" class="feedback" aria-live="polite" hidden></div>
