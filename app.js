@@ -707,6 +707,15 @@ import "./questions.js";
     startRecordsQuiz(requestedCount, allQuestions);
   });
   elements.recordsHomeButton.addEventListener("click", () => showScreen(elements.home));
+  elements.answerForm.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target.classList.contains("round-answer-input")) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (currentQuestionOffset < elements.roundQuestions.children.length - 1) {
+        setCurrentQuestion(currentQuestionOffset + 1);
+      }
+    }
+  }, true);
   elements.answerForm.addEventListener("submit", (event) => {
     event.preventDefault();
     if (event.submitter === null) {
