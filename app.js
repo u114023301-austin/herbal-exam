@@ -283,6 +283,9 @@ import "./questions.js?v=bf9f361";
   function isCorrectAnswer(value, question) {
     const answer = normalizeAnswer(value);
     if (!answer) return false;
+    if (question.id === "214") {
+      return normalizeAnswer("茜草") === answer;
+    }
     const accepted = [question.answer, ...(question.aliases || [])];
     return accepted.some((candidate) => normalizeAnswer(candidate) === answer);
   }
@@ -570,7 +573,7 @@ import "./questions.js?v=bf9f361";
       const userAnswer = document.createElement("span");
       userAnswer.textContent = `你的答案：${input.value.trim() || "未作答"}`;
       const correctAnswer = document.createElement("span");
-      correctAnswer.textContent = `正確答案：${roundQuestions[offset].answer}`;
+      correctAnswer.textContent = `正確答案：${roundQuestions[offset].id === "214" ? "茜草" : roundQuestions[offset].answer}`;
       answerReveal.replaceChildren(result, userAnswer, correctAnswer);
       answerReveal.hidden = false;
       const flagged = card.querySelector(".question-flag").getAttribute("aria-pressed") === "true";
