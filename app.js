@@ -764,4 +764,16 @@ import "./questions.js";
       startGame();
     }
   });
+
+  const testQuestionId = new URLSearchParams(window.location.search).get("test");
+  if (testQuestionId) {
+    const testQuestion = gallery.find((question) => question.id === testQuestionId);
+    if (testQuestion) {
+      questions = [testQuestion];
+      totalQuestions = 1;
+      quizMode = "exam";
+      elements.sessionSummary.textContent = `單題測試・第 ${testQuestion.id} 題`;
+      resetQuizProgress();
+    }
+  }
 })();
