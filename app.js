@@ -1,4 +1,4 @@
-import "./questions.js";
+import "./questions.js?v=3e8dc50";
 
 (() => {
   "use strict";
